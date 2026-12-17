@@ -1,0 +1,301 @@
+import React, { useState, useEffect } from 'react';
+
+function App() {
+  // State Autentikasi
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [userSession, setUserSession] = useState({ nama: '', role: '' });
+  const [token, setToken] = useState('');
+  const [loginError, setLoginError] = useState('');
+
+  // State Navigasi Menu
+  const [activeMenu, setActiveMenu] = useState('dashboard');
+
+  // State Data Log & Audit Utama
+  const [stats, setStats] = useState({ total_serangan: 0, total_sql_injection: 0, total_brute_force: 0 });
+  const [logs, setLogs] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([
+    { waktu: '2026-06-29 13:45:00', user: 'Sistem', aksi: 'Inti Keamanan IDPS berhasil diinisialisasi dengan Enkripsi SHA-256.' }
+  ]);
+  const [loading, setLoading] = useState(true);
+
+  // DATA UNTUK MENU 2: KEBIJAKAN FIREWALL
+  const [firewallRules, setFirewallRules] = useState([
+    { id: 1, nama: 'Akses Kantor Pusat', port: '443 (HTTPS)', protokol: 'TCP', aksi: 'IZINKAN', status: 'Aktif' },
+    { id: 2, nama: 'Blokir Lalu Lintas Asing', port: '80 (HTTP)', protokol: 'TCP', aksi: 'BLOKIR', status: 'Aktif' },
+    { id: 3, nama: 'Akses Remot Server', port: '22 (SSH)', protokol: 'TCP', aksi: 'BATASI (VPN)', status: 'Aktif' },
+  ]);
+
+  // DATA UNTUK MENU 3: MANAJEMEN PENGGUNA
+  const [userAccounts, setUserAccounts] = useState([
+    { id: 1, nip: '199508242018011002', nama: 'Latifah (Kepala SOC)', username: 'kepalasoc', peran: 'Admin', status: 'Aktif' },
+    { id: 2, nip: '199812112021032005', nama: 'Andi Saputra (Pemeriksa)', username: 'stafbeacukai', peran: 'Operator', status: 'Aktif' },
+  ]);
+
+  // Injeksi Font Modern ke Head HTML
+  useEffect(() => {
+    const linkInter = document.createElement('link');
+    linkInter.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap';
+    linkInter.rel = 'stylesheet';
+    document.head.appendChild(linkInter);
+  }, []);
+
+  // Fungsi Mengambil Data dari Backend Python Flask
+  const fetchData = async () => {
+    if (!token) return;
+    try {
+      const statsRes = await fetch('http://127.0.0.1:5000/api/stats');
+      const statsJson = await statsRes.json();
+      if (statsJson.status === 'success') setStats(statsJson.data);
+
+      const logsRes = await fetch('http://127.0.0.1:5000/api/logs', {
+        headers: { 'Authorization': token }
+      });
+      const logsJson = await logsRes.json();
+      if (logsJson.status === 'success') setLogs(logsJson.data);
+      setLoading(false);
+    } catch (err) {
+      console.error("Gagal sinkronisasi data API SOC:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (isLoggedIn) {
+      fetchData();
+      const interval = setInterval(fetchData, 2000);
+      return () => clearInterval(interval);
+    }
+  }, [isLoggedIn, token]);
+
+  // Fungsi Proses Login
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    try {
+      const res = await fetch('http://127.0.0.1:5000/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const json = await res.json();
+      if (json.status === 'success') {
+        setToken(json.token);
+        setUserSession(json.user);
+        setIsLoggedIn(true);
+      } else {
+        setLoginError(json.message);
+      }
+    } catch (err) {
+      setLoginError("Koneksi ke server backend terputus!");
+    }
+  };
+
+  // Fungsi Proses Logout
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+    setToken('');
+    setUserSession({ nama: '', role: '' });
+    setUsername('');
+    setPassword('');
+    setActiveMenu('dashboard');
+  };
+
+  // Konfigurasi Warna Tema (Dark Mode)
+  const theme = {
+    bg: '#060913',
+    sidebarBg: '#0b1120',
+    cardBorder: '#1f2937',
+    textMain: '#f9fafb',
+    textMuted: '#9ca3af',
+    accent: '#3b82f6', 
+    red: '#ef4444',
+    green: '#10b981'
+  };
+
+  // ─── TAMPILAN 1: HALAMAN LOGIN (JIKA BELUM LOGIN) ───
+  if (!isLoggedIn) {
+    return (
+      <div style={{ fontFamily: '"Inter", sans-serif', backgroundColor: theme.bg, minHeight: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', color: theme.textMain, padding: '20px', boxSizing: 'border-box' }}>
+        <div style={{ width: '100%', maxWidth: '420px', padding: '45px 40px', borderRadius: '16px', backgroundColor: theme.sidebarBg, border: `1px solid ${theme.cardBorder}` }}>
+          <div style={{ textAlign: 'center', marginBottom: '35px' }}>
+            <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 800 }}>Keamanan Siber Bea Cukai</h2>
+            <p style={{ margin: '6px 0 0 0', fontSize: '13px', color: theme.textMuted }}>Otorisasi Konsol IDPS Ditjen Bea dan Cukai</p>
+          </div>
+          
+          {loginError && <div style={{ border: `1px solid ${theme.red}`, color: theme.red, padding: '12px 16px', borderRadius: '8px', fontSize: '13px', marginBottom: '25px', backgroundColor: 'rgba(239, 68, 68, 0.05)' }}>{loginError}</div>}
+          
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', marginBottom: '8px', color: theme.textMuted }}>Nama Pengguna</label>
+              <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} required style={{ width: '100%', boxSizing: 'border-box', padding: '14px 16px', borderRadius: '8px', backgroundColor: theme.bg, border: `1px solid ${theme.cardBorder}`, color: '#ffffff' }} placeholder="Masukkan ID Petugas" />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', marginBottom: '8px', color: theme.textMuted }}>Kata Sandi</label>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required style={{ width: '100%', boxSizing: 'border-box', padding: '14px 16px', borderRadius: '8px', backgroundColor: theme.bg, border: `1px solid ${theme.cardBorder}`, color: '#ffffff' }} placeholder="Masukkan kata sandi" />
+            </div>
+            <button type="submit" style={{ width: '100%', padding: '14px', backgroundColor: theme.accent, color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}>MASUK KONSOL KEAMANAN</button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── TAMPILAN 2: HALAMAN UTAMA DASHBOARD (SETELAH LOGIN SUKSES) ───
+  return (
+    <div style={{ fontFamily: '"Inter", sans-serif', backgroundColor: theme.bg, minHeight: '100vh', display: 'flex', color: theme.textMain, boxSizing: 'border-box', position: 'relative' }}>
+      
+      {/* SIDEBAR NAVIGASI (KIRI) - FORCE Z-INDEX LAPISAN TERATAS */}
+      <aside style={{ width: '260px', backgroundColor: theme.sidebarBg, borderRight: `1px solid ${theme.cardBorder}`, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flexShrink: 0, position: 'relative', zIndex: 99999 }}>
+        <div>
+          <div style={{ padding: '30px 24px', borderBottom: `1px solid ${theme.cardBorder}` }}>
+            <div style={{ fontWeight: 800, fontSize: '16px' }}>KONSOL IDPS</div>
+            <div style={{ fontSize: '11px', color: theme.textMuted, marginTop: '2px' }}>Ditjen Bea dan Cukai</div>
+          </div>
+          
+          {/* NAV BARU DENGAN FIX KLIK DAN BACKROUND BIRU */}
+          <nav style={{ padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: '10px', position: 'relative', zIndex: 99999 }}>
+            <button 
+              type="button"
+              onClick={() => setActiveMenu('dashboard')}
+              style={{ width: '100%', textAlign: 'left', border: 'none', padding: '16px', backgroundColor: activeMenu === 'dashboard' ? '#3b82f6' : 'transparent', color: '#ffffff', borderRadius: '8px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', display: 'block', userSelect: 'none' }}
+            >
+              Dashboard Utama
+            </button>
+            
+            <button 
+              type="button"
+              onClick={() => setActiveMenu('firewall')}
+              style={{ width: '100%', textAlign: 'left', border: 'none', padding: '16px', backgroundColor: activeMenu === 'firewall' ? '#3b82f6' : 'transparent', color: '#ffffff', borderRadius: '8px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', display: 'block', userSelect: 'none' }}
+            >
+              Kebijakan Firewall
+            </button>
+            
+            <button 
+              type="button"
+              onClick={() => setActiveMenu('pengguna')}
+              style={{ width: '100%', textAlign: 'left', border: 'none', padding: '16px', backgroundColor: activeMenu === 'pengguna' ? '#3b82f6' : 'transparent', color: '#ffffff', borderRadius: '8px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', display: 'block', userSelect: 'none' }}
+            >
+              Manajemen Pengguna
+            </button>
+          </nav>
+        </div>
+
+        <div style={{ padding: '20px', borderTop: `1px solid ${theme.cardBorder}` }}>
+          <div style={{ fontWeight: 600, fontSize: '14px' }}>{userSession.nama || 'Petugas SOC'}</div>
+          <button type="button" onClick={handleLogout} style={{ width: '100%', marginTop: '15px', padding: '8px', border: `1px solid ${theme.red}`, backgroundColor: 'transparent', color: theme.red, cursor: 'pointer', fontWeight: 600, fontSize: '12px' }}>KELUAR</button>
+        </div>
+      </aside>
+
+      {/* PANEL UTAMA KONTEN (KANAN) */}
+      <main style={{ flex: 1, padding: '40px', boxSizing: 'border-box', position: 'relative', zIndex: 1 }}>
+        
+        {/* KONTEN MENU 1: DASHBOARD */}
+        {activeMenu === 'dashboard' && (
+          <>
+            <header style={{ marginBottom: '35px' }}>
+              <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800 }}>Intelijen Ancaman & Respons</h1>
+              <p style={{ margin: '5px 0 0 0', fontSize: '14px', color: theme.textMuted }}>Pemantauan lalu lintas server Bea Cukai secara real-time.</p>
+            </header>
+
+            <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '30px' }}>
+              <div style={{ backgroundColor: theme.sidebarBg, border: `1px solid ${theme.cardBorder}`, padding: '24px', borderRadius: '12px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: theme.textMuted }}>TOTAL ANCAMAN DICEGAH</div>
+                <div style={{ fontSize: '36px', fontWeight: 800, color: theme.red, marginTop: '8px', fontFamily: '"Fira Code", monospace' }}>{stats.total_serangan}</div>
+              </div>
+              <div style={{ backgroundColor: theme.sidebarBg, border: `1px solid ${theme.cardBorder}`, padding: '24px', borderRadius: '12px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: theme.textMuted }}>SQL INJECTION</div>
+                <div style={{ fontSize: '36px', fontWeight: 800, color: theme.textMain, marginTop: '8px', fontFamily: '"Fira Code", monospace' }}>{stats.total_sql_injection}</div>
+              </div>
+              <div style={{ backgroundColor: theme.sidebarBg, border: `1px solid ${theme.cardBorder}`, padding: '24px', borderRadius: '12px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: theme.textMuted }}>BRUTE FORCE</div>
+                <div style={{ fontSize: '36px', fontWeight: 800, color: theme.textMain, marginTop: '8px', fontFamily: '"Fira Code", monospace' }}>{stats.total_brute_force}</div>
+              </div>
+            </section>
+
+            <section style={{ backgroundColor: theme.sidebarBg, border: `1px solid ${theme.cardBorder}`, padding: '25px', borderRadius: '12px' }}>
+              <h2 style={{ margin: '0 0 20px 0', fontSize: '16px', fontWeight: 700 }}>Log Ancaman Jaringan Langsung</h2>
+              {loading ? <p>Menghubungkan ke API server...</p> : logs.length === 0 ? <p style={{ color: theme.green }}>Status Jaringan: Aman</p> : (
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ borderBottom: `1px solid ${theme.cardBorder}`, color: theme.textMuted, fontSize: '12px', textAlign: 'left' }}>
+                      <th style={{ padding: '10px' }}>Waktu</th>
+                      <th style={{ padding: '10px' }}>IP Alamat</th>
+                      <th style={{ padding: '10px' }}>Jenis Serangan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {logs.map(log => (
+                      <tr key={log.id} style={{ borderBottom: `1px solid ${theme.cardBorder}`, fontSize: '13px' }}>
+                        <td style={{ padding: '12px 10px', color: theme.textMuted }}>{log.waktu_kejadian.substring(11, 19)}</td>
+                        <td style={{ padding: '12px 10px', fontWeight: 700 }}>{log.ip_address}</td>
+                        <td style={{ padding: '12px 10px' }}><span style={{ color: theme.red }}>{log.jenis_serangan}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          </>
+        )}
+
+        {/* KONTEN MENU 2: FIREWALL */}
+        {activeMenu === 'firewall' && (
+          <div style={{ backgroundColor: theme.sidebarBg, border: `1px solid ${theme.cardBorder}`, padding: '25px', borderRadius: '12px' }}>
+            <h2 style={{ margin: '0 0 20px 0' }}>Daftar Aturan Kebijakan Lalu Lintas (Firewall Rules)</h2>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ borderBottom: `1px solid ${theme.cardBorder}`, color: theme.textMuted }}>
+                  <th style={{ padding: '12px' }}>Nama Aturan</th>
+                  <th style={{ padding: '12px' }}>Port</th>
+                  <th style={{ padding: '12px' }}>Protokol</th>
+                  <th style={{ padding: '12px', textAlign: 'right' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {firewallRules.map(rule => (
+                  <tr key={rule.id} style={{ borderBottom: `1px solid ${theme.cardBorder}` }}>
+                    <td style={{ padding: '12px' }}>{rule.nama}</td>
+                    <td style={{ padding: '12px', color: theme.accent }}>{rule.port}</td>
+                    <td style={{ padding: '12px' }}>{rule.protokol}</td>
+                    <td style={{ padding: '12px', textAlign: 'right' }}><span style={{ color: theme.green, fontWeight: 600 }}>{rule.status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* KONTEN MENU 3: PENGGUNA */}
+        {activeMenu === 'pengguna' && (
+          <div style={{ backgroundColor: theme.sidebarBg, border: `1px solid ${theme.cardBorder}`, padding: '25px', borderRadius: '12px' }}>
+            <h2 style={{ margin: '0 0 20px 0' }}>Daftar Otorisasi Akun Pegawai SOC</h2>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ borderBottom: `1px solid ${theme.cardBorder}`, color: theme.textMuted }}>
+                  <th style={{ padding: '12px' }}>Nama Lengkap</th>
+                  <th style={{ padding: '12px' }}>ID Pengguna</th>
+                  <th style={{ padding: '12px' }}>Peran</th>
+                  <th style={{ padding: '12px', textAlign: 'right' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {userAccounts.map(acc => (
+                  <tr key={acc.id} style={{ borderBottom: `1px solid ${theme.cardBorder}` }}>
+                    <td style={{ padding: '12px', fontWeight: 600 }}>{acc.nama}</td>
+                    <td style={{ padding: '12px', color: theme.accent }}>{acc.username}</td>
+                    <td style={{ padding: '12px' }}>{acc.peran}</td>
+                    <td style={{ padding: '12px', textAlign: 'right' }}><span style={{ color: theme.green, fontWeight: 600 }}>{acc.status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+      </main>
+    </div>
+  );
+}
+
+export default App;
